@@ -8,5 +8,6 @@ public interface MessageConstants {
 	String REGISTERED_SUCCESSFULLY = "User registered successfully";
 	String INVALID_TOKEN = "Invalid Token";
 	String VALID_TOKEN = "Valid token for user ";
+	String ACCOUNT_LOCKED = "Account is locked due to too many failed login attempts. Please try again later.";
 
 }

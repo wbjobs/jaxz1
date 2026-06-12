@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -40,6 +41,7 @@ import com.innovativeintelli.authandautherization.repository.UserRepository;
 import com.innovativeintelli.authandautherization.security.CustomUserDetailsService;
 import com.innovativeintelli.authandautherization.security.JwtTokenProvider;
 import com.innovativeintelli.authandautherization.security.UserPrincipal;
+import com.innovativeintelli.authandautherization.service.LoginAttemptService;
 import com.innovativeintelli.authandautherization.util.MessageConstants;
 
 @RestController
@@ -65,20 +67,35 @@ public class AuthController {
     @Autowired
     JwtTokenProvider tokenProvider;
 
+    @Autowired
+    LoginAttemptService loginAttemptService;
+
     @PostMapping("/signin")
     public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
 
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        loginRequest.getUsernameOrEmail(),
-                        loginRequest.getPassword()
-                )
-        );
+        if (loginAttemptService.isBlocked(loginRequest.getUsernameOrEmail())) {
+            return new ResponseEntity<>(new ApiResponse(false, MessageConstants.ACCOUNT_LOCKED),
+                    HttpStatus.LOCKED);
+        }
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        try {
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            loginRequest.getUsernameOrEmail(),
+                            loginRequest.getPassword()
+                    )
+            );
 
-        String jwt = tokenProvider.generateToken(authentication);
-        return ResponseEntity.ok(new JwtAuthenticationResponse(jwt));
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+
+            loginAttemptService.loginSucceeded(loginRequest.getUsernameOrEmail());
+
+            String jwt = tokenProvider.generateToken(authentication);
+            return ResponseEntity.ok(new JwtAuthenticationResponse(jwt));
+        } catch (AuthenticationException ex) {
+            loginAttemptService.loginFailed(loginRequest.getUsernameOrEmail());
+            throw ex;
+        }
     }
 
     @SuppressWarnings({ "unchecked", "rawtypes" })
