@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(find authandautherization/src -type f -name *.java -o -name *.yml -o -name *.yaml -o -name *.properties)",
+      "Bash(find configurationmgmt/src -type f -name *.java -o -name *.yml -o -name *.yaml -o -name *.properties)",
+      "Bash(find ldapauthenticationjwttoken/src -type f -name *.java -o -name *.yml -o -name *.yaml -o -name *.properties)",
+      "Read(//usr/**)",
+      "Bash(ls /c/Python*/python.exe)",
+      "Bash(python:*)",
+      "Bash(echo $TEMP)",
+      "Read(//e/claudeCoding/my-worktrees/jaxz1-2/qwen-bench-jaxz1-2-qwen-20260612-232036/**)",
+      "Bash(mvn compile:*)"
+    ]
+  }
+}

@@ -19,6 +19,9 @@ public class JwtTokenProvider {
     @Value("${app.jwtExpirationInMs}")
     private int jwtExpirationInMs;
 
+    @Value("${app.refreshTokenExpirationInMs}")
+    private long refreshTokenExpirationInMs;
+
     public String generateToken(Authentication authentication) {
 
         UserPrincipal userPrincipal = (UserPrincipal) authentication.getPrincipal();
@@ -34,7 +37,28 @@ public class JwtTokenProvider {
                 .compact();
     }
 
+    public String generateRefreshToken(Long userId) {
+        Date now = new Date();
+        Date expiryDate = new Date(now.getTime() + refreshTokenExpirationInMs);
+
+        return Jwts.builder()
+                .setSubject(Long.toString(userId))
+                .setIssuedAt(new Date())
+                .setExpiration(expiryDate)
+                .signWith(SignatureAlgorithm.HS512, jwtSecret)
+                .compact();
+    }
+
     public Long getUserIdFromJWT(String token) {
+        Claims claims = Jwts.parser()
+                .setSigningKey(jwtSecret)
+                .parseClaimsJws(token)
+                .getBody();
+
+        return Long.parseLong(claims.getSubject());
+    }
+
+    public Long getUserIdFromRefreshToken(String token) {
         Claims claims = Jwts.parser()
                 .setSigningKey(jwtSecret)
                 .parseClaimsJws(token)
@@ -57,6 +81,24 @@ public class JwtTokenProvider {
             logger.error("Unsupported JWT token");
         } catch (IllegalArgumentException ex) {
             logger.error("JWT claims string is empty.");
+        }
+        return false;
+    }
+
+    public boolean validateRefreshToken(String refreshToken) {
+        try {
+            Jwts.parser().setSigningKey(jwtSecret).parseClaimsJws(refreshToken);
+            return true;
+        } catch (SignatureException ex) {
+            logger.error("Invalid refresh token signature");
+        } catch (MalformedJwtException ex) {
+            logger.error("Invalid refresh token");
+        } catch (ExpiredJwtException ex) {
+            logger.error("Expired refresh token");
+        } catch (UnsupportedJwtException ex) {
+            logger.error("Unsupported refresh token");
+        } catch (IllegalArgumentException ex) {
+            logger.error("Refresh token claims string is empty.");
         }
         return false;
     }

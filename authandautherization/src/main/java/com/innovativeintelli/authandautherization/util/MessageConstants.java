@@ -8,5 +8,8 @@ public interface MessageConstants {
 	String REGISTERED_SUCCESSFULLY = "User registered successfully";
 	String INVALID_TOKEN = "Invalid Token";
 	String VALID_TOKEN = "Valid token for user ";
+	String REFRESH_TOKEN_NOT_FOUND = "Refresh token not found";
+	String REFRESH_TOKEN_EXPIRED = "Refresh token has expired. Please login again.";
+	String REFRESH_TOKEN_INVALID = "Invalid refresh token";
 
 }

@@ -1,6 +1,7 @@
 package com.innovativeintelli.authandautherization.controller;
 
 import java.net.URI;
+import java.time.Instant;
 import java.util.Collections;
 
 import javax.servlet.http.HttpServletRequest;
@@ -25,6 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import com.innovativeintelli.authandautherization.exception.AppException;
+import com.innovativeintelli.authandautherization.model.RefreshToken;
 import com.innovativeintelli.authandautherization.model.Role;
 import com.innovativeintelli.authandautherization.model.RoleName;
 import com.innovativeintelli.authandautherization.model.User;
@@ -33,8 +35,10 @@ import com.innovativeintelli.authandautherization.payload.GlobalRequest;
 import com.innovativeintelli.authandautherization.payload.GlobalResponse;
 import com.innovativeintelli.authandautherization.payload.JwtAuthenticationResponse;
 import com.innovativeintelli.authandautherization.payload.LoginRequest;
+import com.innovativeintelli.authandautherization.payload.RefreshTokenRequest;
 import com.innovativeintelli.authandautherization.payload.SignUpRequest;
 import com.innovativeintelli.authandautherization.payload.ValidateTokenRequest;
+import com.innovativeintelli.authandautherization.repository.RefreshTokenRepository;
 import com.innovativeintelli.authandautherization.repository.RoleRepository;
 import com.innovativeintelli.authandautherization.repository.UserRepository;
 import com.innovativeintelli.authandautherization.security.CustomUserDetailsService;
@@ -54,6 +58,9 @@ public class AuthController {
 
     @Autowired
     RoleRepository roleRepository;
+
+    @Autowired
+    RefreshTokenRepository refreshTokenRepository;
 
     @Autowired
     PasswordEncoder passwordEncoder;
@@ -77,8 +84,24 @@ public class AuthController {
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
+        UserPrincipal userPrincipal = (UserPrincipal) authentication.getPrincipal();
+
         String jwt = tokenProvider.generateToken(authentication);
-        return ResponseEntity.ok(new JwtAuthenticationResponse(jwt));
+        String refreshToken = tokenProvider.generateRefreshToken(userPrincipal.getId());
+
+        // Delete any existing refresh tokens for this user and persist new one
+        User user = userRepository.findById(userPrincipal.getId())
+                .orElseThrow(() -> new AppException("User not found"));
+        refreshTokenRepository.deleteByUser(user);
+
+        RefreshToken refreshTokenEntity = new RefreshToken(
+                refreshToken,
+                Instant.now().plusMillis(604800000L),
+                user
+        );
+        refreshTokenRepository.save(refreshTokenEntity);
+
+        return ResponseEntity.ok(new JwtAuthenticationResponse(jwt, refreshToken));
     }
 
     @SuppressWarnings({ "unchecked", "rawtypes" })
@@ -129,6 +152,64 @@ public class AuthController {
         	   return new ResponseEntity(new ApiResponse(false, MessageConstants.INVALID_TOKEN),
                        HttpStatus.BAD_REQUEST);
            }
-         
+
+    }
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refreshToken(@Valid @RequestBody RefreshTokenRequest refreshTokenRequest) {
+        String refreshTokenStr = refreshTokenRequest.getRefreshToken();
+
+        // 1. Look up token in DB
+        RefreshToken refreshToken = refreshTokenRepository.findByToken(refreshTokenStr)
+                .orElse(null);
+        if (refreshToken == null) {
+            return new ResponseEntity(new ApiResponse(false, MessageConstants.REFRESH_TOKEN_NOT_FOUND),
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        // 2. Check DB-level expiry
+        if (refreshToken.isExpired()) {
+            refreshTokenRepository.delete(refreshToken);
+            return new ResponseEntity(new ApiResponse(false, MessageConstants.REFRESH_TOKEN_EXPIRED),
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        // 3. Validate JWT signature
+        if (!tokenProvider.validateRefreshToken(refreshTokenStr)) {
+            refreshTokenRepository.delete(refreshToken);
+            return new ResponseEntity(new ApiResponse(false, MessageConstants.REFRESH_TOKEN_INVALID),
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        // 4. Verify user ID matches
+        Long userId = tokenProvider.getUserIdFromRefreshToken(refreshTokenStr);
+        if (!refreshToken.getUser().getId().equals(userId)) {
+            refreshTokenRepository.delete(refreshToken);
+            return new ResponseEntity(new ApiResponse(false, MessageConstants.REFRESH_TOKEN_INVALID),
+                    HttpStatus.BAD_REQUEST);
+        }
+
+        // 5. Delete old refresh token (rotation)
+        refreshTokenRepository.delete(refreshToken);
+
+        // 6. Generate new access token
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new AppException("User not found"));
+        UserDetails userDetails = customUserDetailsService.loadUserById(userId);
+        UsernamePasswordAuthenticationToken newAuth =
+                new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+        String newAccessToken = tokenProvider.generateToken(newAuth);
+
+        // 7. Generate and persist new refresh token
+        String newRefreshTokenStr = tokenProvider.generateRefreshToken(userId);
+        RefreshToken newRefreshToken = new RefreshToken(
+                newRefreshTokenStr,
+                Instant.now().plusMillis(604800000L),
+                user
+        );
+        refreshTokenRepository.save(newRefreshToken);
+
+        return ResponseEntity.ok(new JwtAuthenticationResponse(newAccessToken, newRefreshTokenStr));
     }
 }
