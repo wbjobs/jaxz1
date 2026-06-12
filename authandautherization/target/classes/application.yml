@@ -1,5 +1,6 @@
 app:
   jwtExpirationInMs: '604800000'
+  refreshTokenExpirationInMs: '604800000'
   jwtSecret: JWTSuperSecretKey
 logging:
   level:

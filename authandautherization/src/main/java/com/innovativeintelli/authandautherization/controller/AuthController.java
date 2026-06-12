@@ -25,6 +25,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import com.innovativeintelli.authandautherization.exception.AppException;
+import com.innovativeintelli.authandautherization.exception.TokenRefreshException;
+import com.innovativeintelli.authandautherization.model.RefreshToken;
 import com.innovativeintelli.authandautherization.model.Role;
 import com.innovativeintelli.authandautherization.model.RoleName;
 import com.innovativeintelli.authandautherization.model.User;
@@ -34,12 +36,15 @@ import com.innovativeintelli.authandautherization.payload.GlobalResponse;
 import com.innovativeintelli.authandautherization.payload.JwtAuthenticationResponse;
 import com.innovativeintelli.authandautherization.payload.LoginRequest;
 import com.innovativeintelli.authandautherization.payload.SignUpRequest;
+import com.innovativeintelli.authandautherization.payload.TokenRefreshRequest;
+import com.innovativeintelli.authandautherization.payload.TokenRefreshResponse;
 import com.innovativeintelli.authandautherization.payload.ValidateTokenRequest;
 import com.innovativeintelli.authandautherization.repository.RoleRepository;
 import com.innovativeintelli.authandautherization.repository.UserRepository;
 import com.innovativeintelli.authandautherization.security.CustomUserDetailsService;
 import com.innovativeintelli.authandautherization.security.JwtTokenProvider;
 import com.innovativeintelli.authandautherization.security.UserPrincipal;
+import com.innovativeintelli.authandautherization.service.RefreshTokenService;
 import com.innovativeintelli.authandautherization.util.MessageConstants;
 
 @RestController
@@ -58,12 +63,15 @@ public class AuthController {
     @Autowired
     PasswordEncoder passwordEncoder;
 
-  
+
     @Autowired
     CustomUserDetailsService customUserDetailsService;
-    
+
     @Autowired
     JwtTokenProvider tokenProvider;
+
+    @Autowired
+    RefreshTokenService refreshTokenService;
 
     @PostMapping("/signin")
     public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
@@ -77,8 +85,10 @@ public class AuthController {
 
         SecurityContextHolder.getContext().setAuthentication(authentication);
 
+        UserPrincipal userPrincipal = (UserPrincipal) authentication.getPrincipal();
         String jwt = tokenProvider.generateToken(authentication);
-        return ResponseEntity.ok(new JwtAuthenticationResponse(jwt));
+        RefreshToken refreshToken = refreshTokenService.createRefreshToken(userPrincipal.getId());
+        return ResponseEntity.ok(new JwtAuthenticationResponse(jwt, refreshToken.getToken()));
     }
 
     @SuppressWarnings({ "unchecked", "rawtypes" })
@@ -112,7 +122,7 @@ public class AuthController {
 
         return ResponseEntity.created(location).body(new ApiResponse(true, MessageConstants.REGISTERED_SUCCESSFULLY));
     }
-    
+
     @SuppressWarnings({ "unchecked", "rawtypes" })
 	@PostMapping("/validateToken")
     public ResponseEntity<?> getTokenByCredentials(@Valid @RequestBody ValidateTokenRequest validateToken) {
@@ -129,6 +139,21 @@ public class AuthController {
         	   return new ResponseEntity(new ApiResponse(false, MessageConstants.INVALID_TOKEN),
                        HttpStatus.BAD_REQUEST);
            }
-         
+
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<?> refreshToken(@Valid @RequestBody TokenRefreshRequest request) {
+        String requestRefreshToken = request.getRefreshToken();
+
+        return refreshTokenService.findByToken(requestRefreshToken)
+                .map(refreshTokenService::verifyExpiration)
+                .map(RefreshToken::getUser)
+                .map(user -> {
+                    String token = tokenProvider.generateTokenFromUserId(user.getId());
+                    return ResponseEntity.ok(new TokenRefreshResponse(token, requestRefreshToken));
+                })
+                .orElseThrow(() -> new TokenRefreshException(requestRefreshToken,
+                        "Refresh token is not in database!"));
     }
 }
