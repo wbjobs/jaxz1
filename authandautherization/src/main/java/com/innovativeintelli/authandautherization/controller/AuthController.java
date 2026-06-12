@@ -24,7 +24,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import org.springframework.security.authentication.BadCredentialsException;
+
 import com.innovativeintelli.authandautherization.exception.AppException;
+import com.innovativeintelli.authandautherization.model.LoginAttempt;
 import com.innovativeintelli.authandautherization.model.Role;
 import com.innovativeintelli.authandautherization.model.RoleName;
 import com.innovativeintelli.authandautherization.model.User;
@@ -35,12 +38,15 @@ import com.innovativeintelli.authandautherization.payload.JwtAuthenticationRespo
 import com.innovativeintelli.authandautherization.payload.LoginRequest;
 import com.innovativeintelli.authandautherization.payload.SignUpRequest;
 import com.innovativeintelli.authandautherization.payload.ValidateTokenRequest;
+import com.innovativeintelli.authandautherization.repository.LoginAttemptRepository;
 import com.innovativeintelli.authandautherization.repository.RoleRepository;
 import com.innovativeintelli.authandautherization.repository.UserRepository;
 import com.innovativeintelli.authandautherization.security.CustomUserDetailsService;
 import com.innovativeintelli.authandautherization.security.JwtTokenProvider;
 import com.innovativeintelli.authandautherization.security.UserPrincipal;
 import com.innovativeintelli.authandautherization.util.MessageConstants;
+
+import java.time.Instant;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -65,20 +71,66 @@ public class AuthController {
     @Autowired
     JwtTokenProvider tokenProvider;
 
+    @Autowired
+    LoginAttemptRepository loginAttemptRepository;
+
+    private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final long LOCK_TIME_MINUTES = 15;
+
+    @SuppressWarnings({ "unchecked", "rawtypes" })
     @PostMapping("/signin")
     public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
 
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(
-                        loginRequest.getUsernameOrEmail(),
-                        loginRequest.getPassword()
-                )
-        );
+        // Look up user to check lock status before authenticating
+        User user = userRepository.findByUsernameOrEmail(
+                loginRequest.getUsernameOrEmail(), loginRequest.getUsernameOrEmail()).orElse(null);
 
-        SecurityContextHolder.getContext().setAuthentication(authentication);
+        LoginAttempt loginAttempt = null;
+        if (user != null) {
+            loginAttempt = loginAttemptRepository.findByUser(user).orElse(null);
+            if (loginAttempt != null && loginAttempt.isLocked()) {
+                return new ResponseEntity(new ApiResponse(false,
+                        "Account is locked due to too many failed login attempts. Please try again after "
+                                + LOCK_TIME_MINUTES + " minutes."),
+                        HttpStatus.LOCKED);
+            }
+        }
 
-        String jwt = tokenProvider.generateToken(authentication);
-        return ResponseEntity.ok(new JwtAuthenticationResponse(jwt));
+        try {
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            loginRequest.getUsernameOrEmail(),
+                            loginRequest.getPassword()
+                    )
+            );
+
+            SecurityContextHolder.getContext().setAuthentication(authentication);
+
+            // Login successful — reset attempt count
+            if (loginAttempt != null) {
+                loginAttempt.setAttemptCount(0);
+                loginAttempt.setLockUntil(null);
+                loginAttemptRepository.save(loginAttempt);
+            }
+
+            String jwt = tokenProvider.generateToken(authentication);
+            return ResponseEntity.ok(new JwtAuthenticationResponse(jwt));
+
+        } catch (BadCredentialsException e) {
+            // Login failed — increment attempt count
+            if (user != null) {
+                if (loginAttempt == null) {
+                    loginAttempt = new LoginAttempt(user);
+                }
+                loginAttempt.setAttemptCount(loginAttempt.getAttemptCount() + 1);
+                if (loginAttempt.getAttemptCount() >= MAX_FAILED_ATTEMPTS) {
+                    loginAttempt.setLockUntil(Instant.now().plusSeconds(LOCK_TIME_MINUTES * 60));
+                }
+                loginAttemptRepository.save(loginAttempt);
+            }
+            return new ResponseEntity(new ApiResponse(false, MessageConstants.USERNAME_OR_PASSWORD_INVALID),
+                    HttpStatus.UNAUTHORIZED);
+        }
     }
 
     @SuppressWarnings({ "unchecked", "rawtypes" })

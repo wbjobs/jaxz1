@@ -8,5 +8,6 @@ public interface MessageConstants {
 	String REGISTERED_SUCCESSFULLY = "User registered successfully";
 	String INVALID_TOKEN = "Invalid Token";
 	String VALID_TOKEN = "Valid token for user ";
+	String USERNAME_OR_PASSWORD_INVALID = "Username or Password is invalid";
 
 }
