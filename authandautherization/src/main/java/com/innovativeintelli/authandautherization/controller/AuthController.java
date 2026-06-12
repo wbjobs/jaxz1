@@ -24,10 +24,12 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
+import com.innovativeintelli.authandautherization.annotation.Auditable;
 import com.innovativeintelli.authandautherization.exception.AppException;
 import com.innovativeintelli.authandautherization.model.Role;
 import com.innovativeintelli.authandautherization.model.RoleName;
 import com.innovativeintelli.authandautherization.model.User;
+import com.innovativeintelli.authandautherization.model.audit.OperationType;
 import com.innovativeintelli.authandautherization.payload.ApiResponse;
 import com.innovativeintelli.authandautherization.payload.GlobalRequest;
 import com.innovativeintelli.authandautherization.payload.GlobalResponse;
@@ -65,6 +67,7 @@ public class AuthController {
     @Autowired
     JwtTokenProvider tokenProvider;
 
+    @Auditable(operationType = OperationType.LOGIN)
     @PostMapping("/signin")
     public ResponseEntity<?> authenticateUser(@Valid @RequestBody LoginRequest loginRequest) {
 
@@ -81,6 +84,7 @@ public class AuthController {
         return ResponseEntity.ok(new JwtAuthenticationResponse(jwt));
     }
 
+    @Auditable(operationType = OperationType.REGISTER)
     @SuppressWarnings({ "unchecked", "rawtypes" })
 	@PostMapping("/signup")
     public ResponseEntity<?> registerUser(@Valid @RequestBody SignUpRequest signUpRequest) {
@@ -113,6 +117,7 @@ public class AuthController {
         return ResponseEntity.created(location).body(new ApiResponse(true, MessageConstants.REGISTERED_SUCCESSFULLY));
     }
     
+    @Auditable(operationType = OperationType.TOKEN_VALIDATE)
     @SuppressWarnings({ "unchecked", "rawtypes" })
 	@PostMapping("/validateToken")
     public ResponseEntity<?> getTokenByCredentials(@Valid @RequestBody ValidateTokenRequest validateToken) {
