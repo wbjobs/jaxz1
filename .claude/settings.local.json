@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./mvnw -q -o compile)",
+      "Bash(mvn -v)",
+      "Bash(mvn -o compile)"
+    ]
+  }
+}
