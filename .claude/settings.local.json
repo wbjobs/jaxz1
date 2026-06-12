@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./mvnw -q -DskipTests compile)",
+      "Bash(mvn -v)",
+      "Bash(mvn -q -DskipTests compile)",
+      "Bash(mvn -q -DskipTests -f \"E:/claudeCoding/my-worktrees/jaxz1-3/opus-bench-jaxz1-3-opus-20260612-232036/authandautherization/pom.xml\" compile)"
+    ]
+  }
+}
