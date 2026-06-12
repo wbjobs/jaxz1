@@ -1,0 +1,3 @@
+com\innovativeintelli\configurationmgmt\repository\ConfigItemRepository.class
+com\innovativeintelli\configurationmgmt\model\ConfigItem.class
+com\innovativeintelli\configurationmgmt\model\audit\DateAudit.class
