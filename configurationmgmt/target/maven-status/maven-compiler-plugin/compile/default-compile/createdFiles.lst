@@ -1,0 +1,5 @@
+com\innovativeintelli\configurationmgmt\repository\ConfigJpaRepository.class
+com\innovativeintelli\configurationmgmt\service\ConfigService.class
+com\innovativeintelli\configurationmgmt\repository\ConfigHistoryJpaRepository.class
+com\innovativeintelli\configurationmgmt\model\Config.class
+com\innovativeintelli\configurationmgmt\model\ConfigHistory.class
