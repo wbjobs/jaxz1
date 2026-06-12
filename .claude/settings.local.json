@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cmd //c \"mvnw.cmd -q -DskipTests compile\")",
+      "Bash(printenv JAVA_HOME)",
+      "Bash(mvn -q -DskipTests compile)",
+      "Bash(mvn -q -DskipTests compile -f \"E:/claudeCoding/my-worktrees/jaxz1-8/opus-bench-jaxz1-8-opus-20260612-232036/configurationmgmt/pom.xml\")",
+      "Bash(mvn test:*)"
+    ]
+  }
+}

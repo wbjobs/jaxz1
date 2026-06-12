@@ -1,0 +1,4 @@
+com\innovativeintelli\configurationmgmt\config\JwtModeAuthTest.class
+com\innovativeintelli\configurationmgmt\config\BothModeAuthTest.class
+com\innovativeintelli\configurationmgmt\config\AbstractApiAuthTest.class
+com\innovativeintelli\configurationmgmt\config\ApiKeyModeAuthTest.class
